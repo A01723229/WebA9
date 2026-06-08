@@ -13,7 +13,7 @@ if (existing) {
 } else {
   const salt = getSalt()
   const hashed = hash("root", salt)
-  const user = new User({ name: "Root Admin", username: "root", password: hashed })
+  const user = new User({ name: "Root Admin", username: "root", password: hashed, role: "admin" })
   await user.save()
   console.log("Root user created successfully:", user)
 }

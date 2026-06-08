@@ -1,77 +1,78 @@
-import { useState } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
+import { useAuth } from './hooks/useAuth'
+import { useAdmin } from './hooks/useAdmin'
+import Login from './pages/Login'
+import UserList from './pages/UserList'
+import UserDetail from './pages/UserDetail'
+
+function ProtectedRoute({ children, isAuthenticated }) {
+  if (!isAuthenticated) return <Navigate to="/login" replace />
+  return children
+}
 
 export default function App() {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [token, setToken] = useState(localStorage.getItem('token') || '')
-  const [user, setUser] = useState(null)
-  const [error, setError] = useState('')
-
-  const handleLogin = async (e) => {
-    e.preventDefault()
-    setError('')
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
-      const data = await res.json()
-      if (data.login) {
-        localStorage.setItem('token', data.token)
-        setToken(data.token)
-        setUser(data.user)
-      } else {
-        setError('Usuario o contraseña incorrectos')
-      }
-    } catch {
-      setError('No se pudo conectar al servidor')
-    }
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    setToken('')
-    setUser(null)
-    setUsername('')
-    setPassword('')
-  }
-
-  if (token) {
-    return (
-      <div>
-        <h2>Bienvenido{user ? `, ${user.name || user.username}` : ''}</h2>
-        <p>Token: <code>{token.slice(0, 20)}...</code></p>
-        <button onClick={handleLogout}>Cerrar sesión</button>
-      </div>
-    )
-  }
+  const { token, user, error, login, logout, isAuthenticated } = useAuth()
+  const { isAdmin, users, loading, adminError, fetchUsers } = useAdmin(token, user)
 
   return (
-    <div>
-      <h2>Login</h2>
-      <form onSubmit={handleLogin}>
-        <div>
-          <label>Usuario</label><br />
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
+    <BrowserRouter>
+      <nav style={{
+        padding: '12px 24px',
+        borderBottom: '1px solid var(--border)',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+      }}>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+          <strong>WebA8</strong>
+          {isAuthenticated && (
+            <Link to="/users" style={{ color: 'var(--accent)', textDecoration: 'none' }}>
+              Usuarios
+            </Link>
+          )}
         </div>
-        <div>
-          <label>Contraseña</label><br />
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </div>
-        {error && <p style={{ color: 'red' }}>{error}</p>}
-        <button type="submit">Entrar</button>
-      </form>
-    </div>
+
+        {isAuthenticated && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '15px' }}>
+            <span>Hola, <strong>{user?.name || user?.username}</strong></span>
+            {isAdmin && (
+              <span style={{ color: 'var(--accent)', fontSize: '13px', fontFamily: 'var(--mono)' }}>
+                [admin]
+              </span>
+            )}
+            <button onClick={logout}>Cerrar sesión</button>
+          </div>
+        )}
+      </nav>
+
+      <Routes>
+        <Route
+          path="/login"
+          element={isAuthenticated ? <Navigate to="/users" replace /> : <Login login={login} error={error} />}
+        />
+        <Route
+          path="/users"
+          element={
+            <ProtectedRoute isAuthenticated={isAuthenticated}>
+              <UserList
+                users={users}
+                fetchUsers={fetchUsers}
+                loading={loading}
+                error={adminError}
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/users/:id"
+          element={
+            <ProtectedRoute isAuthenticated={isAuthenticated}>
+              <UserDetail token={token} />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to={isAuthenticated ? '/users' : '/login'} replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
